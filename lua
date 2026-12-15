@@ -9,7 +9,7 @@ local LocalPlayer = Players.LocalPlayer
 -- ตั้งค่าระบบ (CONFIG)
 --------------------------------------------------------------------------------
 local isHitboxEnabled = true
-local hitboxSize = 15                     -- ขนาดเริ่มต้น (Studs)
+local hitboxSize = 6                     -- ขนาดเริ่มต้น (Studs)
 local hitboxTransparency = 0.75           -- ความโปร่งใส (0 = ทึบ, 1 = ล่องหน)
 local targetPartName = "Head"             -- ค่าเริ่มต้น: "Head" (เน้นยิงหัว) หรือ "HumanoidRootPart" (ลำตัว)
 
