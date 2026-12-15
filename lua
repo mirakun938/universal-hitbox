@@ -11,81 +11,33 @@ local LocalPlayer = Players.LocalPlayer
 local isHitboxEnabled = true
 local hitboxSize = 6                     -- ขนาดเริ่มต้น (Studs)
 local hitboxTransparency = 0.75           -- ความโปร่งใส (0 = ทึบ, 1 = ล่องหน)
-local targetPartName = "Head"             -- ค่าเริ่มต้น: "Head" (เน้นยิงหัว) หรือ "HumanoidRootPart" (ลำตัว)
+local targetPartName = "Head"             -- "Head" หรือ "HumanoidRootPart"
 
 local SIZE_OPTIONS = {8, 12, 15, 20, 30}
 local currentSizeIndex = 3
 
-local originalProperties = {}             -- เก็บค่าดั้งเดิมของซอมบี้แต่ละตัว
-
 --------------------------------------------------------------------------------
--- ฟังก์ชันขยายและคืนค่า Hitbox สำหรับซอมบี้
+-- ฟังก์ชันขยาย Hitbox แบบตรงจุด
 --------------------------------------------------------------------------------
-local function applyHitbox(zombie)
-    if not zombie or not zombie:IsA("Model") then return end
+local function expandZombieHitbox(model)
+    if not isHitboxEnabled or not model or not model:IsA("Model") then return end
 
-    local hum = zombie:FindFirstChildOfClass("Humanoid")
-    -- ค้นหาส่วนเป้าหมาย (Head หรือ HumanoidRootPart)
-    local part = zombie:FindFirstChild(targetPartName) or zombie:FindFirstChild("HumanoidRootPart")
+    -- ค้นหาชิ้นส่วนเป้าหมาย (รองรับทั้ง Head, HumanoidRootPart, Torso, UpperTorso)
+    local part = model:FindFirstChild(targetPartName)
+        or model:FindFirstChild("HumanoidRootPart")
+        or model:FindFirstChild("Head")
+        or model:FindFirstChild("UpperTorso")
+        or model:FindFirstChild("Torso")
+        or model.PrimaryPart
 
-    if hum and part and part:IsA("BasePart") then
-        -- หากซอมบี้ตายแล้ว ให้คืนค่าเดิมทันทีเพื่อไม่ให้กล่องแดงบังซอมบี้ตัวอื่น
-        if hum.Health <= 0 then
-            if originalProperties[part] then
-                part.Size = originalProperties[part].Size
-                part.Transparency = originalProperties[part].Transparency
-                part.CanCollide = originalProperties[part].CanCollide
-                part.Material = originalProperties[part].Material
-                part.Color = originalProperties[part].Color
-                originalProperties[part] = nil
-            end
-            return
-        end
-
-        -- บันทึกค่าดั้งเดิมไว้ครั้งแรกที่เจอ
-        if not originalProperties[part] then
-            originalProperties[part] = {
-                Size = part.Size,
-                Transparency = part.Transparency,
-                CanCollide = part.CanCollide,
-                Material = part.Material,
-                Color = part.Color
-            }
-        end
-
-        if isHitboxEnabled then
-            part.Size = Vector3.new(hitboxSize, hitboxSize, hitboxSize)
-            part.Transparency = hitboxTransparency
-            part.CanCollide = false
-            part.Massless = true
-            part.Material = Enum.Material.Neon
-            part.Color = (targetPartName == "Head") and Color3.fromRGB(255, 50, 50) or Color3.fromRGB(255, 170, 0)
-        else
-            -- คืนค่าเดิมเมื่อกดปิดระบบ
-            local orig = originalProperties[part]
-            if orig then
-                part.Size = orig.Size
-                part.Transparency = orig.Transparency
-                part.CanCollide = orig.CanCollide
-                part.Material = orig.Material
-                part.Color = orig.Color
-            end
-        end
+    if part and part:IsA("BasePart") then
+        part.Size = Vector3.new(hitboxSize, hitboxSize, hitboxSize)
+        part.Transparency = hitboxTransparency
+        part.CanCollide = false
+        part.Massless = true
+        part.Material = Enum.Material.Neon
+        part.Color = (targetPartName == "Head") and Color3.fromRGB(255, 50, 50) or Color3.fromRGB(255, 170, 0)
     end
-end
-
--- ฟังก์ชันคืนค่าทุกชิ้นส่วนเมื่อมีการเปลี่ยนเป้าหมายระหว่าง Head <-> Body
-local function resetAllSavedParts()
-    for part, orig in pairs(originalProperties) do
-        if part and part.Parent then
-            part.Size = orig.Size
-            part.Transparency = orig.Transparency
-            part.CanCollide = orig.CanCollide
-            part.Material = orig.Material
-            part.Color = orig.Color
-        end
-    end
-    originalProperties = {}
 end
 
 --------------------------------------------------------------------------------
@@ -189,7 +141,6 @@ SizeBtn.MouseButton1Click:Connect(function()
 end)
 
 PartBtn.MouseButton1Click:Connect(function()
-    resetAllSavedParts() -- คืนค่าชิ้นส่วนเดิมก่อนสลับเป้าหมาย
     if targetPartName == "Head" then
         targetPartName = "HumanoidRootPart"
         PartBtn.Text = "🎯 TARGET: BODY"
@@ -202,55 +153,23 @@ PartBtn.MouseButton1Click:Connect(function()
 end)
 
 --------------------------------------------------------------------------------
--- ระบบตรวจจับซอมบี้เกิดใหม่ในโฟลเดอร์ Enemies ทันที (Respawn Listener)
---------------------------------------------------------------------------------
-local function bindEnemiesFolder(enemiesFolder)
-    if not enemiesFolder then return end
-
-    -- ขยายซอมบี้ที่มีอยู่แล้วในโฟลเดอร์
-    for _, zombie in ipairs(enemiesFolder:GetChildren()) do
-        applyHitbox(zombie)
-    end
-
-    -- ดักจับซอมบี้ตัวใหม่ที่เพิ่ง Respawn เข้ามาทันที
-    enemiesFolder.ChildAdded:Connect(function(newZombie)
-        task.wait(0.1) -- รอให้ชิ้นส่วน (Head/HumanoidRootPart) โหลดครบเล็กน้อย
-        applyHitbox(newZombie)
-    end)
-end
-
-local existingEnemies = Workspace:FindFirstChild("Enemies")
-if existingEnemies then
-    bindEnemiesFolder(existingEnemies)
-else
-    -- กรณีโฟลเดอร์ Enemies ถูกสร้างขึ้นทีหลังตอนเริ่มรอบ
-    Workspace.ChildAdded:Connect(function(child)
-        if child.Name == "Enemies" then
-            bindEnemiesFolder(child)
-        end
-    end)
-end
-
---------------------------------------------------------------------------------
--- ลูปตรวจสอบความต่อเนื่องและล้างค่าเมื่อซอมบี้ตาย
+-- ลูปสแกนทั้งหมดในโฟลเดอร์ Enemies (รองรับโฟลเดอร์ย่อยและโมเดลทุกรูปแบบ)
 --------------------------------------------------------------------------------
 local lastUpdate = 0
 RunService.Heartbeat:Connect(function()
+    if not isHitboxEnabled then return end
+
     local now = tick()
-    if now - lastUpdate < 0.25 then return end
+    if now - lastUpdate < 0.2 then return end
     lastUpdate = now
 
     local enemiesFolder = Workspace:FindFirstChild("Enemies")
     if enemiesFolder then
-        for _, zombie in ipairs(enemiesFolder:GetChildren()) do
-            applyHitbox(zombie)
-        end
-    end
-
-    -- ล้างข้อมูลของชิ้นส่วนที่ถูกลบออกจากเกมไปแล้วเพื่อประหยัด RAM
-    for part, _ in pairs(originalProperties) do
-        if not part or not part.Parent then
-            originalProperties[part] = nil
+        -- ใช้ GetDescendants เพื่อค้นหาโมเดลซอมบี้แม้จะอยู่ในโฟลเดอร์ย่อย
+        for _, obj in ipairs(enemiesFolder:GetDescendants()) do
+            if obj:IsA("Model") then
+                expandZombieHitbox(obj)
+            end
         end
     end
 end)
